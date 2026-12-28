@@ -72,7 +72,7 @@ function Drone({ scan, still, id }: { scan: boolean; still: boolean; id: string 
   </motion.g>
 }
 
-function Plot({ schedule, month, loss, checkpoint }: { schedule: Schedule; month: number; loss: number; checkpoint: number | null }) {
+function Plot({ schedule, month, loss, checkpoint, running, onTogglePlayback }: { schedule: Schedule; month: number; loss: number; checkpoint: number | null; running: boolean; onTogglePlayback: () => void }) {
   const id = useId()
   const still = !!useReducedMotion()
   const flightMonths = schedule.interval ? markers.filter(marker => marker.month % schedule.interval === 0).map(marker => marker.month) : []
@@ -82,7 +82,12 @@ function Plot({ schedule, month, loss, checkpoint }: { schedule: Schedule; month
   return <div className={`${well} overflow-hidden`}>
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#41627A] px-3 py-3 sm:px-4">
       <div className="flex items-center gap-2 text-sm font-bold"><Crosshair size={17} className="shrink-0 text-[#FFBF59]" /> Unrecovered Power Loss</div>
-      <span className="rounded border border-[#547188] bg-[#12314A] px-2 py-1 font-mono text-sm font-bold" style={{ color: schedule.ink }}>{loss.toFixed(1)}% now</span>
+      <div className="flex items-center gap-2">
+        <span className="rounded border border-[#547188] bg-[#12314A] px-2 py-1 font-mono text-sm font-bold" style={{ color: schedule.ink }}>{loss.toFixed(1)}% now</span>
+        <button type="button" onClick={onTogglePlayback} aria-pressed={running} aria-label={running ? 'Pause seasonal simulation' : 'Play seasonal simulation'} className="inline-flex min-h-11 items-center gap-1.5 rounded border border-[#F59E0B] bg-[#F59E0B] px-2.5 text-sm font-bold text-[#0F2942] hover:bg-[#FFBE52] focus-visible:outline-white lg:hidden">
+          {running ? <Pause size={16} /> : <Play size={16} />}{running ? 'Pause' : 'Play'}
+        </button>
+      </div>
     </div>
     <div className="relative bg-[radial-gradient(ellipse_at_65%_70%,#1a3b55,transparent_72%)] px-2 pb-1 sm:px-3">
       <div className="flex flex-wrap justify-between gap-2 px-1 pt-3">
@@ -156,6 +161,15 @@ export default function SeasonalLoss() {
     setMonth(value)
   }
 
+  function togglePlayback() {
+    if (running) {
+      setPlaying(false)
+      return
+    }
+    if (month >= 24) setMonth(0)
+    setPlaying(true)
+  }
+
   return <section aria-labelledby="seasonal-loss-title" className="mt-9 rounded-xl border border-[#355772] bg-[#0F2942] p-4 text-[#F8FAFC] shadow-[0_12px_30px_-18px_#0F2942] sm:p-6 lg:p-8">
     <div className="flex items-center gap-2 text-[#FFC66B]"><Activity size={17} /><span className={mono}>PV FIELD MODEL / SEASONAL SIMULATION</span></div>
     <h3 id="seasonal-loss-title" className="mt-3 text-[clamp(1.85rem,4vw,3rem)] leading-tight font-extrabold tracking-[-.045em]">Why every 6 months</h3>
@@ -168,7 +182,7 @@ export default function SeasonalLoss() {
       </button>)}
     </div>
     <div className="mt-4 grid items-stretch gap-3 lg:grid-cols-[minmax(0,2.25fr)_minmax(0,1fr)] max-md:grid-cols-1">
-      <Plot schedule={schedule} month={month} loss={loss} checkpoint={checkpoint} />
+      <Plot schedule={schedule} month={month} loss={loss} checkpoint={checkpoint} running={running} onTogglePlayback={togglePlayback} />
       <div className={`${well} flex flex-col justify-between p-3 sm:p-4`} aria-live={running ? 'off' : 'polite'}>
         <div className={`${mono} flex items-center justify-between gap-2 text-[#BFD7EA] max-md:flex-wrap`}><span>LIVE ARRAY HEALTH</span><span className="text-right text-[#FFCF78]">{season} · {timeLabel}</span></div>
         <ArrayHealth hotspots={hotspots} />
@@ -182,7 +196,7 @@ export default function SeasonalLoss() {
     <div className={`${well} mt-4 p-3 sm:p-4`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label htmlFor="seasonal-scrubber" className="text-sm font-bold">24-Month Seasonal Timeline</label>
-        <button type="button" onClick={() => { if (running) { setPlaying(false); return } if (month >= 24) setMonth(0); setPlaying(true) }} className="inline-flex min-h-11 items-center gap-2 rounded border border-[#F59E0B] bg-[#F59E0B] px-3 text-sm font-bold text-[#0F2942] hover:bg-[#FFBE52] focus-visible:outline-white">{running ? <Pause size={16} /> : <Play size={16} />} {running ? 'Pause Simulation' : 'Auto-Play Simulation'}</button>
+        <button type="button" onClick={togglePlayback} className="inline-flex min-h-11 items-center gap-2 rounded border border-[#F59E0B] bg-[#F59E0B] px-3 text-sm font-bold text-[#0F2942] hover:bg-[#FFBE52] focus-visible:outline-white">{running ? <Pause size={16} /> : <Play size={16} />} {running ? 'Pause Simulation' : 'Auto-Play Simulation'}</button>
       </div>
       <input id="seasonal-scrubber" type="range" min="0" max="24" step=".125" value={month} aria-valuetext={`${timeLabel}, ${season}`} onChange={event => scrub(Number(event.currentTarget.value))} className="mt-1 block h-11 w-full cursor-ew-resize accent-[#F59E0B] focus-visible:outline-white" />
       <div className="grid grid-cols-5 gap-1">{markers.map(({ month: value, date, season: label }) => <button type="button" key={value} onClick={() => scrub(value)} aria-label={`Jump to month ${value}: ${date} ${label}`} aria-pressed={month === value} className={`min-h-11 min-w-0 rounded px-0.5 py-1 text-center font-mono text-xs leading-tight focus-visible:outline-white ${month === value ? 'bg-[#254761] text-[#FFCF78]' : 'text-[#D2E3F0] hover:bg-[#1A3A53]'}`}><span className="block font-bold">{value} · {date}</span><span className="mt-1 hidden sm:block">{label}</span></button>)}</div>
