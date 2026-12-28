@@ -281,6 +281,10 @@ function Farm(props: SceneProps) {
     controls.rotateSpeed = .66
     controls.target.set(0, 1.48, .2)
     controls.update()
+    const mobileTablet = window.matchMedia('(max-width: 1023px)')
+    const syncTouchAction = () => { gl.domElement.style.touchAction = mobileTablet.matches ? 'pan-y' : 'none' }
+    syncTouchAction()
+    mobileTablet.addEventListener('change', syncTouchAction)
     orbit.current = controls
     function keyboard(event: KeyboardEvent) {
       if (event.target !== host || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home'].includes(event.key)) return
