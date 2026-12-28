@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type TouchEvent } from 'react'
 import { AnimatePresence, animate, motion, useIsPresent } from 'framer-motion'
 import { ArrowRight, Camera, CloudUpload, Crosshair, LockKeyhole, ScanLine, Workflow } from 'lucide-react'
 import { steps } from './content'
@@ -125,6 +125,32 @@ export default function InspectionWorkflow({ still, onReport }: { still: boolean
   const [step, setStep] = useState(0)
   const cards = useRef<(HTMLElement | null)[]>([])
   const progress = useRef(0)
+  const swipeStart = useRef<{ x: number; y: number } | null>(null)
+
+  function startSwipe(event: TouchEvent<HTMLDivElement>) {
+    if (!window.matchMedia('(max-width: 1023px)').matches || event.touches.length !== 1) {
+      swipeStart.current = null
+      return
+    }
+    if (event.target instanceof Element && event.target.closest('button, a, input, select, textarea, [role="button"]')) {
+      swipeStart.current = null
+      return
+    }
+    swipeStart.current = { x: event.touches[0].clientX, y: event.touches[0].clientY }
+  }
+
+  function finishSwipe(event: TouchEvent<HTMLDivElement>) {
+    const start = swipeStart.current
+    swipeStart.current = null
+    if (!start || !window.matchMedia('(max-width: 1023px)').matches) return
+
+    const touch = event.changedTouches[0]
+    const deltaX = touch.clientX - start.x
+    const deltaY = touch.clientY - start.y
+    if (Math.abs(deltaX) < 48 || Math.abs(deltaX) <= Math.abs(deltaY) * 1.25) return
+
+    setStep(current => Math.max(0, Math.min(stages.length - 1, current + (deltaX < 0 ? 1 : -1))))
+  }
 
   useLayoutEffect(() => {
     const cutoff = 64
@@ -149,7 +175,12 @@ export default function InspectionWorkflow({ still, onReport }: { still: boolean
     }
   }, [])
 
-  return <div className="mt-8 grid items-start gap-5 lg:grid-cols-[1.16fr_.84fr] lg:gap-8">
+  return <div
+    className="mt-8 grid items-start gap-5 max-lg:touch-pan-y lg:grid-cols-[1.16fr_.84fr] lg:gap-8"
+    onTouchStart={startSwipe}
+    onTouchEnd={finishSwipe}
+    onTouchCancel={() => { swipeStart.current = null }}
+  >
     <div className="min-w-0 self-start lg:sticky lg:top-24 lg:h-fit lg:max-h-[calc(100vh-7rem)] lg:max-h-[calc(100dvh-7rem)] [@media(max-height:530px)]:lg:static [@media(max-height:530px)]:lg:max-h-none">
       <div className={`${panel} bg-ink text-white ${step === 2 ? 'border-[#6f5284] bg-[#2b193d]' : ''}`}>
         <div className={`${mono} flex min-h-9 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-white/25 px-3 py-1.5 uppercase`}><span className="flex items-center gap-1.5"><ScanLine size={15} className="text-[#ffc879]" /> Inspection Workflow</span><span aria-live="polite" className="text-[#ffda93]">STEP 0{step + 1} / 0{stages.length}</span></div>
@@ -171,7 +202,18 @@ export default function InspectionWorkflow({ still, onReport }: { still: boolean
       <div className={`${panel} mt-2 bg-[#102b43] text-white ${step === 2 ? 'border-[#6f5284] bg-[#2b193d]' : ''}`}>
         <div role="group" aria-label="Inspection workflow pipeline" className="relative grid grid-cols-4">
           <div aria-hidden="true" className="absolute top-[17px] left-[12.5%] h-px w-3/4 bg-[#71899c]"><motion.div className="h-px bg-[#ffc46c]" animate={{ width: `${step * 100 / (stages.length - 1)}%` }} transition={{ duration: still ? 0 : .4 }} /></div>
-          {stages.map((title, i) => <span key={title} aria-current={step === i ? 'step' : undefined} className="relative flex min-h-[51px] min-w-0 flex-col items-center justify-center gap-0.5 rounded py-1 text-center font-mono text-xs font-semibold"><span className={`grid size-7 place-items-center rounded-full border motion-safe:transition-colors motion-safe:duration-400 ${step === i ? 'border-[#ffda92] bg-amber text-ink' : 'border-[#93aabd] bg-[#193951] text-white'}`}>0{i + 1}</span>{title}</span>)}
+          {stages.map((title, i) => {
+            const current = step === i
+            const marker = `grid size-7 place-items-center rounded-full border motion-safe:transition-colors motion-safe:duration-400 ${current ? 'border-[#ffda92] bg-amber text-ink' : 'border-[#93aabd] bg-[#193951] text-white'}`
+            return <div key={title} className="relative min-w-0">
+              <button type="button" aria-label={`Show step ${i + 1}: ${title}`} aria-current={current ? 'step' : undefined} onClick={() => setStep(i)} className="relative flex min-h-[51px] w-full flex-col items-center justify-center gap-0.5 rounded py-1 text-center font-mono text-xs font-semibold lg:hidden">
+                <span className={marker}>0{i + 1}</span>{title}
+              </button>
+              <span aria-current={current ? 'step' : undefined} className="relative hidden min-h-[51px] min-w-0 flex-col items-center justify-center gap-0.5 rounded py-1 text-center font-mono text-xs font-semibold lg:flex">
+                <span className={marker}>0{i + 1}</span>{title}
+              </span>
+            </div>
+          })}
         </div>
         <div className="flex min-h-11 items-center justify-center border-t border-white/25 px-2 text-center text-sm font-semibold">
           <Workflow size={15} className="mr-2 shrink-0 text-[#ffca7c]" />{['Waypoint survey in progress', 'Encrypted frame verification', 'Panel-level anomaly detection', 'Select a cell to inspect its ΔT'][step]}
